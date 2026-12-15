@@ -1,169 +1,219 @@
 # Lifus
 
-**Linux Bootable USB Creator** — нативный порт Rufus для Linux.
+**Linux Bootable USB Creator** — A native port of Rufus for Linux
 
 ![Python](https://img.shields.io/badge/Python-3.8+-blue)
 ![Qt](https://img.shields.io/badge/Qt-6.5+-green)
 ![License](https://img.shields.io/badge/License-GPLv3-orange)
+![Platform](https://img.shields.io/badge/Platform-Linux-lightgrey)
 
-## О проекте
+## 📸 Screenshots
 
-Lifus — это порт популярной Windows-утилиты Rufus на Linux. Создан для записи ISO-образов на USB-накопители с созданием загрузочных носителей.
+### Dark Theme
+![Lifus Dark Theme](assets/screenshots/01-main-dark.png)
 
-### Возможности
+*More screenshots coming soon...*
 
-- ✅ Обнаружение USB-устройств
-- ✅ **Автоопределение типа ISO** (BIOS/UEFI/Hybrid)
-- ✅ **Автоматический выбор схемы разделов** (MBR/GPT)
-- ✅ **Автоматическое форматирование** перед записью
-- ✅ Запись ISO/IMG образов на USB
-- ✅ Прогресс-бар с информацией о скорости и ETA
-- ✅ Поддержка MBR и GPT
-- ✅ Безопасное размонтирование устройств
-- ✅ Отмена операции записи
-- ✅ Нативный Qt GUI
-- ✅ Логирование операций
+## ✨ Features
 
-### Планируется
+### Core Functionality
+- 🚀 **Fast ISO Writing** — Write ISO/IMG images to USB drives with progress tracking
+- 🎯 **Auto-Detection** — Automatically detects ISO type (BIOS/UEFI/Hybrid) and recommends optimal settings
+- 📊 **Real-time Progress** — Speed, ETA, and progress bar during write operations
+- ✅ **Integrity Verification** — Verifies write completion and file consistency
+- 🔄 **Drag & Drop** — Simply drag ISO files into the window
 
-- [ ] UEFI и Legacy BIOS загрузка
-- [ ] Поддержка Windows ISO (WIM)
-- [ ] Мультизагрузочные носители (Ventoy-style)
-- [ ] Проверка целостности записи
-- [ ] Поддержка ISO → ISO конвертации
-- [ ] Persistent storage
+### Advanced Features
+- 💾 **Device Health Monitoring** — SMART data, speed tests, and secure erase options
+- 👁️ **ISO Preview** — Browse ISO contents before writing
+- 📥 **ISO Downloader** — Download popular Linux distributions directly (Ubuntu, Fedora, Debian, Arch, etc.)
+- 🪟 **Windows ISO Support** — Full support for Windows installation media (WIM files)
+- 🔧 **Bootloader Installation** — Install GRUB and Syslinux bootloaders
+- 🗜️ **ISO Compression** — Compress ISO images (gzip, bzip2, xz)
+- 📈 **Usage Statistics** — Track your write history and statistics
 
-## Установка
+### User Experience
+- 🎨 **Dark/Light Themes** — Beautiful themes with persistence
+- 🌍 **Multi-language** — English and Russian support
+- 🔔 **System Notifications** — Get notified when writes complete
+- ⌨️ **Keyboard Shortcuts** — Full keyboard navigation support
+- 💾 **Configuration Persistence** — Settings saved between sessions
 
-### Из исходников
+## 🖼️ Interface
 
+![Main Interface](assets/screenshots/01-main-dark.png)
+
+The clean, intuitive interface makes creating bootable USB drives simple:
+- **Device Selection** — Automatically detects USB drives
+- **Boot Selection** — Choose your ISO image
+- **Partition Scheme** — MBR or GPT (auto-detected)
+- **Format Options** — FAT32, NTFS, exFAT, or ext4
+
+## 🚀 Quick Start
+
+### Installation
+
+**From Source:**
 ```bash
-# Клонировать репозиторий
-git clone https://github.com/lifus/lifus.git
+# Clone the repository
+git clone https://github.com/sacon1s/lifus.git
 cd lifus
 
-# Создать виртуальное окружение
+# Create virtual environment
 python3 -m venv venv
 source venv/bin/activate
 
-# Установить зависимости
+# Install dependencies
 pip install -r requirements.txt
 
-# Запуск
-python -m lifus.main
+# Run Lifus
+python run.py
 ```
 
-### Установка как пакет
-
+**Using Installer:**
 ```bash
-pip install .
-# или
-pip install -e .  # для разработки
-
-# Запуск
-lifus
+chmod +x install.sh
+./install.sh
 ```
 
-## Системные требования
+### Usage
 
-- **ОС:** Linux (любое distribution)
-- **Python:** 3.8+
-- **Зависимости системы:**
-  - `lsblk` (из пакета `util-linux`)
-  - `dd` (из пакета `coreutils`)
-  - `parted` (для форматирования)
-  - `udisks2` (для безопасного размонтирования)
+**Run with GUI:**
+```bash
+sudo ./lifus.sh
+# or
+sudo venv/bin/python run.py
+```
 
-### Установка системных зависимостей
+**Why sudo?** Writing to USB devices requires root privileges.
+
+### Keyboard Shortcuts
+
+| Shortcut | Action |
+|----------|--------|
+| `Ctrl+O` | Open ISO file |
+| `Ctrl+D` | Download ISO |
+| `Ctrl+W` | Write to USB |
+| `Ctrl+T` | Toggle theme |
+| `Ctrl+Q` | Quit |
+| `F5` | Refresh devices |
+
+## 📋 Requirements
+
+### System Dependencies
 
 **Ubuntu/Debian:**
 ```bash
-sudo apt install util-linux coreutils parted udisks2
-```
-
-**Fedora:**
-```bash
-sudo dnf install util-linux coreutils parted udisks2
+sudo apt install python3-pip python3-venv util-linux coreutils parted udisks2 rsync
 ```
 
 **Arch Linux:**
 ```bash
-sudo pacman -S util-linux coreutils parted udisks2
+sudo pacman -S python-pip python-virtualenv util-linux coreutils parted udisks2 rsync
 ```
 
-## Использование
+**Fedora:**
+```bash
+sudo dnf install python3-pip python3-virtualenv util-linux coreutils parted udisks2 rsync
+```
 
-1. Вставьте USB-накопитель
-2. Запустите Lifus (потребуется root для записи):
-   ```bash
-   sudo lifus
-   ```
-   или
-   ```bash
-   sudo python -m lifus.main
-   ```
-3. Выберите устройство из списка
-4. Нажмите **SELECT** и выберите ISO-образ
-5. Настройте параметры (схема разделов, файловая система)
-6. Нажмите **START**
-7. Подтвердите предупреждение о удалении данных
-8. Дождитесь окончания записи
+### Optional Dependencies
 
-> **Важно:** Для записи на USB-устройство требуются права root.
+- `smartmontools` — For SMART device health data
+- `wimlib` — For Windows ISO (WIM) support
+- `grub` — For GRUB bootloader installation
+- `syslinux` — For Syslinux bootloader installation
+- `cdrtools` — For ISO creation and analysis
+- `notify-send` — For system notifications (usually pre-installed)
 
-## Архитектура
+## 🎯 Supported Distributions
+
+Lifus works with any bootable ISO, including:
+
+- 🐧 **Linux:** Ubuntu, Fedora, Debian, Arch Linux, Linux Mint, Kali Linux, etc.
+- 🪟 **Windows:** Windows 10/11 installation media
+- 🔧 **Utilities:** GParted, Clonezilla, Memtest86+, etc.
+
+## 📊 Device Health
+
+Monitor your USB drive health:
+
+- **SMART Data** — Check drive health (for HDD/SSD)
+- **Speed Test** — Measure read/write speeds
+- **Secure Erase** — Permanently erase data (1, 3, or 7 passes)
+
+## 🛠️ Development
+
+### Project Structure
 
 ```
 lifus/
-├── main.py              # Точка входа
-├── core/
-│   ├── device_manager.py  # Управление USB-устройствами
-│   └── writer.py          # Запись ISO на устройство
-└── ui/
-    ├── main_window.py     # Главное окно приложения
-    └── __init__.py
+├── lifus/
+│   ├── core/              # Core logic modules
+│   │   ├── device_manager.py    # USB device detection
+│   │   ├── advanced_writer.py   # ISO writing engine
+│   │   ├── iso_analyzer.py      # ISO analysis
+│   │   ├── device_health.py     # Health monitoring
+│   │   ├── windows_iso.py       # Windows ISO support
+│   │   ├── bootloader.py        # Bootloader installation
+│   │   ├── iso_compression.py   # ISO compression
+│   │   ├── iso_downloader.py    # ISO downloading
+│   │   ├── statistics.py        # Usage statistics
+│   │   ├── theme.py             # Theme management
+│   │   ├── i18n.py              # Internationalization
+│   │   └── config.py            # Configuration
+│   ├── ui/                # User interface
+│   │   ├── main_window.py         # Main application window
+│   │   ├── device_health_dialog.py
+│   │   ├── iso_preview_dialog.py
+│   │   ├── statistics_dialog.py
+│   │   └── download_dialog.py
+│   └── main.py            # Application entry point
+├── assets/                # Resources and screenshots
+├── tests/                 # Unit tests
+├── requirements.txt       # Python dependencies
+├── pyproject.toml        # Project configuration
+└── README.md             # This file
 ```
 
-### Ключевые модули
-
-- **device_manager** — обнаружение и управление USB-устройствами через `lsblk`
-- **writer** — запись ISO с помощью `dd` с прогрессом и отменой
-- **ui/main_window** — Qt6 интерфейс приложения
-
-## Разработка
+### Running Tests
 
 ```bash
-# Установка для разработки
-pip install -e ".[dev]"
+# Install test dependencies
+pip install pytest ruff
 
-# Запуск тестов (скоро)
+# Run tests
 pytest
 
-# Линтинг
+# Lint code
 ruff check lifus/
 ```
 
-## Сравнение с аналогами
+### Contributing
 
-| Функция | Lifus | BalenaEtcher | Ventoy | dd |
-|---------|-------|-------------|--------|-----|
-| Нативный Linux | ✅ | ✅ | ✅ | ✅ |
-| GUI | ✅ | ✅ | ✅ | ❌ |
-| Прогресс записи | ✅ | ✅ | ✅ | ✅ |
-| MBR/GPT выбор | ✅ | ❌ | ❌ | ❌ |
-| Отмена записи | ✅ | ✅ | ❌ | ❌ |
-| Мультизагрузка | 🔜 | ❌ | ✅ | ❌ |
-| Windows ISO | 🔜 | ❌ | ✅ | ❌ |
+Contributions are welcome! Please feel free to submit a Pull Request.
 
-## Лицензия
+1. Fork the repository
+2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
+3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
+4. Push to the branch (`git push origin feature/AmazingFeature`)
+5. Open a Pull Request
 
-GPL-3.0 — см. файл LICENSE
+## 📝 License
 
-## Благодарности
+This project is licensed under the GNU General Public License v3.0 - see the [LICENSE](LICENSE) file for details.
 
-- [Rufus](https://rufus.akeo.ie/) — оригинальная утилита, вдохновившая на создание Lifus
-- [Qt](https://www.qt.io/) — кроссплатформенный фреймворк
+## 🙏 Acknowledgments
 
-## Contributing
+- [Rufus](https://rufus.ie/) — The original Windows tool that inspired this project
+- [Qt](https://www.qt.io/) — Cross-platform application framework
+- [PySide6](https://doc.qt.io/qtforpython-6/) — Python bindings for Qt
 
-Contributions are welcome! Feel free to open issues or submit pull requests.
+## 📧 Contact
+
+- **GitHub:** [@sacon1s](https://github.com/sacon1s)
+- **Repository:** [https://github.com/sacon1s/lifus](https://github.com/sacon1s/lifus)
+
+---
+
+**Made with ❤️ for the Linux community**

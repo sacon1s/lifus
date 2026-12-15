@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lifus"
+version = "0.1.0"
+description = "Linux bootable USB creator - A port of Rufus for Linux"
+readme = "README.md"
+license = {text = "GPL-3.0"}
+authors = [
+    {name = "Lifus Team", email = "lifus@example.com"}
+]
+requires-python = ">=3.8"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: X11 Applications :: Qt",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: System :: Installation/Setup",
+    "Topic :: Utilities",
+]
+keywords = ["usb", "bootable", "iso", "linux", "rufus"]
+dependencies = [
+    "PySide6>=6.5.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/lifus/lifus"
+Repository = "https://github.com/lifus/lifus"
+
+[project.scripts]
+lifus = "lifus.main:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["lifus*"]

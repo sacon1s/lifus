@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.8', '3.9', '3.10', '3.11', '3.12']
+
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ matrix.python-version }}
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install pytest ruff
+    
+    - name: Lint with ruff
+      run: |
+        ruff check lifus/
+    
+    - name: Test imports
+      run: |
+        python -c "from lifus.main import main; print('✓ Imports OK')"
+    
+    - name: Test core modules
+      run: |
+        python -c "
+        from lifus.core.device_manager import list_removable_devices
+        from lifus.core.iso_analyzer import analyze_iso
+        from lifus.core.advanced_writer import AdvancedISOWriter
+        from lifus.core.theme import ThemeManager
+        from lifus.core.config import ConfigManager
+        from lifus.core.statistics import StatsManager
+        print('✓ All core modules OK')
+        "

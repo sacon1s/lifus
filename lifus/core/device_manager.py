@@ -109,16 +109,25 @@ def list_removable_devices() -> List[USBDevice]:
                 continue
 
             # CRITICAL SAFETY: Only process devices marked as removable (RM=1)
+            # OR devices with USB transport type
             # This prevents accidental formatting of internal drives
+            # but allows USB SSDs that may report RM=0
             is_removable = dev.get("rm") == "1" or dev.get("rm") == 1
-            
-            if not is_removable:
-                continue
-            
-            # Additional safety: only accept USB or unknown transport
             transport = dev.get("tran", "").lower()
-            if transport and transport not in ["usb", ""]:
+            
+            # Accept if:
+            # 1. Marked as removable (RM=1), OR
+            # 2. USB transport type (even if RM=0, some USB SSDs do this)
+            is_usb = transport == "usb"
+            
+            if not is_removable and not is_usb:
                 continue
+            
+            # Additional safety: reject known internal transports
+            if transport in ["sata", "nvme", "scsi", "ata"]:
+                # Only accept if explicitly marked as removable
+                if not is_removable:
+                    continue
 
             name = dev["name"]
             size = int(dev.get("size", 0) or 0)

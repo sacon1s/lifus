@@ -35,12 +35,12 @@ chmod +x install.sh
 ### GUI Mode
 
 ```bash
-sudo ./lifus.sh
+./lifus.sh
 # or
-sudo venv/bin/python run.py
+venv/bin/python run.py
 ```
 
-**Why sudo?** Writing to USB devices requires root privileges.
+**Note:** Lifus runs as a regular user. When writing to a USB device, pkexec/polkit will prompt for authentication. No need to run the GUI as root.
 
 ### CLI Mode
 
@@ -51,11 +51,11 @@ python -m lifus.cli list
 # Analyze ISO file
 python -m lifus.cli analyze ubuntu.iso
 
-# Write ISO to device
-sudo python -m lifus.cli write ubuntu.iso /dev/sdb
+# Write ISO to device (pkexec will prompt for authentication)
+python -m lifus.cli write ubuntu.iso /dev/sdb
 
 # Write with specific filesystem
-sudo python -m lifus.cli write ubuntu.iso /dev/sdb -f NTFS
+python -m lifus.cli write ubuntu.iso /dev/sdb -f NTFS
 ```
 
 ## Features
@@ -352,7 +352,9 @@ xdg-open _build/html/index.html
 ### Common Issues
 
 **"Permission denied" when writing**
-- Solution: Run with sudo: `sudo ./lifus.sh`
+- Lifus uses pkexec/polkit for privilege escalation
+- When you click START, a polkit dialog will appear asking for authentication
+- Enter your user password to authorize the write operation
 
 **"No removable devices found"**
 - Solution: Check USB connection, run `lsblk` to verify device is detected

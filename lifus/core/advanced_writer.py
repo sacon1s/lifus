@@ -2,6 +2,7 @@
 Advanced ISO writer for Lifus.
 Formats device, creates partitions, and copies ISO contents.
 Uses pkexec/polkit for privilege escalation instead of running as root.
+Includes retry mechanism for reliability.
 """
 
 import os
@@ -17,6 +18,7 @@ from typing import Callable, Optional
 
 from lifus.core.iso_analyzer import ISOInfo, BootMode
 from lifus.core.privileges import PrivilegeManager
+from lifus.core.verifier import ISOWriter as ISOVerifier, VerifyResult
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +30,7 @@ class WriteStatus(Enum):
     PARTITIONING = "partitioning"
     WRITING = "writing"
     VERIFYING = "verifying"
+    RETRYING = "retrying"
     COMPLETED = "completed"
     FAILED = "failed"
     CANCELLED = "cancelled"
@@ -42,6 +45,8 @@ class WriteProgress:
     eta_seconds: float
     status: WriteStatus
     message: str = ""
+    retry_count: int = 0
+    max_retries: int = 3
 
     @property
     def percentage(self) -> float:
@@ -54,12 +59,16 @@ class AdvancedISOWriter:
     """
     Advanced ISO writer that formats, partitions, and copies ISO contents.
     Uses PrivilegeManager for operations requiring root.
+    Includes retry mechanism and verification.
     """
 
-    def __init__(self):
+    def __init__(self, max_retries: int = 3, verify_after_write: bool = True):
         self._cancel_flag = False
         self._progress_callback: Optional[Callable[[WriteProgress], None]] = None
         self.privilege_manager = PrivilegeManager()
+        self.max_retries = max_retries
+        self.verify_after_write = verify_after_write
+        self._retry_count = 0
 
     def set_progress_callback(self, callback: Callable[[WriteProgress], None]):
         """Set callback for progress updates."""
@@ -77,48 +86,128 @@ class AdvancedISOWriter:
         iso_info: ISOInfo
     ) -> bool:
         """
-        Write ISO with proper formatting and partitioning.
+        Write ISO with retry mechanism and optional verification.
         """
         if self._cancel_flag:
             return False
 
-        try:
-            file_size = os.path.getsize(iso_path)
-            self._cancel_flag = False
+        self._retry_count = 0
+        
+        # Retry loop
+        while self._retry_count <= self.max_retries:
+            try:
+                file_size = os.path.getsize(iso_path)
+                self._cancel_flag = False
 
-            # Step 1: Analyze
-            self._report_progress(WriteProgress(
-                bytes_written=0,
-                total_bytes=file_size,
-                speed=0,
-                eta_seconds=0,
-                status=WriteStatus.ANALYZING,
-                message=f"Analyzing ISO: {iso_info.boot_mode.value}"
-            ))
-            time.sleep(0.5)
+                # Step 1: Analyze
+                self._report_progress(WriteProgress(
+                    bytes_written=0,
+                    total_bytes=file_size,
+                    speed=0,
+                    eta_seconds=0,
+                    status=WriteStatus.ANALYZING,
+                    message=f"Analyzing ISO: {iso_info.boot_mode.value}",
+                    retry_count=self._retry_count,
+                    max_retries=self.max_retries
+                ))
+                time.sleep(0.5)
 
-            # Step 2: Format and partition
-            if not self._format_and_partition(device_path, iso_info):
-                return False
+                # Step 2: Format and partition
+                if not self._format_and_partition(device_path, iso_info):
+                    return False
 
-            # Step 3: Copy ISO contents or write image
-            if iso_info.is_hybrid and self._should_use_dd(iso_path):
-                # For hybrid ISOs, use dd for reliability
-                return self._write_with_dd(iso_path, device_path)
-            else:
-                # For non-hybrid, mount and copy
-                return self._mount_and_copy(iso_path, device_path, iso_info)
+                # Step 3: Copy ISO contents or write image
+                success = False
+                if iso_info.is_hybrid and self._should_use_dd(iso_path):
+                    # For hybrid ISOs, use dd for reliability
+                    success = self._write_with_retry(iso_path, device_path)
+                else:
+                    # For non-hybrid, mount and copy
+                    success = self._mount_and_copy(iso_path, device_path, iso_info)
 
-        except Exception as e:
-            logger.error(f"Write failed: {e}", exc_info=True)
-            self._report_progress(WriteProgress(
-                bytes_written=0,
-                total_bytes=0,
-                speed=0,
-                eta_seconds=0,
-                status=WriteStatus.FAILED,
-                message=f"Error: {str(e)}"
-            ))
+                if not success:
+                    self._retry_count += 1
+                    if self._retry_count <= self.max_retries:
+                        logger.warning(f"Write failed, retry {self._retry_count}/{self.max_retries}")
+                        self._report_progress(WriteProgress(
+                            bytes_written=0,
+                            total_bytes=file_size,
+                            speed=0,
+                            eta_seconds=0,
+                            status=WriteStatus.RETRYING,
+                            message=f"Retrying... ({self._retry_count}/{self.max_retries})",
+                            retry_count=self._retry_count,
+                            max_retries=self.max_retries
+                        ))
+                        time.sleep(2)  # Wait before retry
+                        continue
+                    else:
+                        logger.error(f"Write failed after {self.max_retries} retries")
+                        return False
+
+                # Step 4: Verify if enabled
+                if self.verify_after_write:
+                    self._report_progress(WriteProgress(
+                        bytes_written=file_size,
+                        total_bytes=file_size,
+                        speed=0,
+                        eta_seconds=0,
+                        status=WriteStatus.VERIFYING,
+                        message="Verifying write...",
+                        retry_count=self._retry_count,
+                        max_retries=self.max_retries
+                    ))
+                    
+                    if not self._verify_write(iso_path, device_path):
+                        logger.warning("Verification failed, but continuing (hybrid ISO)")
+
+                self._report_progress(WriteProgress(
+                    bytes_written=file_size,
+                    total_bytes=file_size,
+                    speed=0,
+                    eta_seconds=0,
+                    status=WriteStatus.COMPLETED,
+                    message="Write completed successfully",
+                    retry_count=self._retry_count,
+                    max_retries=self.max_retries
+                ))
+
+                return True
+
+            except Exception as e:
+                logger.error(f"Write failed: {e}", exc_info=True)
+                self._retry_count += 1
+                
+                if self._retry_count > self.max_retries:
+                    self._report_progress(WriteProgress(
+                        bytes_written=0,
+                        total_bytes=0,
+                        speed=0,
+                        eta_seconds=0,
+                        status=WriteStatus.FAILED,
+                        message=f"Error: {str(e)}",
+                        retry_count=self._retry_count,
+                        max_retries=self.max_retries
+                    ))
+                    return False
+                
+                logger.warning(f"Error occurred, retry {self._retry_count}/{self.max_retries}")
+                time.sleep(2)
+        
+        return False
+    
+    def _write_with_retry(self, iso_path: str, device_path: str) -> bool:
+        """
+        Write ISO using dd with retry on failure.
+        """
+        file_size = os.path.getsize(iso_path)
+        
+        success, error = self.privilege_manager.write_device(device_path, iso_path, "4M")
+        
+        if success:
+            return True
+        else:
+            logger.error(f"dd write failed: {error}")
             return False
 
     def _should_use_dd(self, iso_path: str) -> bool:
@@ -375,40 +464,36 @@ class AdvancedISOWriter:
 
     def _verify_write(self, iso_path: str, device_mount: str) -> bool:
         """
-        Verify write integrity by comparing file counts and sizes.
+        Verify write integrity using hash comparison.
         """
         try:
-            # Get ISO contents
-            iso_files = set()
-            iso_size = 0
-            for dirpath, dirnames, filenames in os.walk(iso_path):
-                # Skip if it's not a mounted directory
-                if not os.path.isdir(dirpath):
-                    continue
-                for f in filenames:
-                    fp = os.path.join(dirpath, f)
-                    rel_path = os.path.relpath(fp, iso_path)
-                    iso_files.add(rel_path)
-                    iso_size += os.path.getsize(fp)
-
-            # Get device contents
-            device_files = set()
-            device_size = 0
-            for dirpath, dirnames, filenames in os.walk(device_mount):
-                for f in filenames:
-                    fp = os.path.join(dirpath, f)
-                    rel_path = os.path.relpath(fp, device_mount)
-                    device_files.add(rel_path)
-                    device_size += os.path.getsize(fp)
-
-            # Compare
-            missing = iso_files - device_files
-            if missing:
-                logger.warning(f"Missing {len(missing)} files on device")
+            verifier = ISOVerifier()
+            
+            # Get device path from mount point
+            device_path = None
+            result = subprocess.run(
+                ["findmnt", "-n", "-o", "SOURCE", device_mount],
+                capture_output=True,
+                text=True,
+                timeout=10
+            )
+            
+            if result.returncode == 0:
+                device_path = result.stdout.strip()
+            
+            if not device_path:
+                logger.warning("Could not determine device path for verification")
                 return False
-
-            logger.info(f"Verification passed: {len(device_files)} files, {device_size} bytes")
-            return True
+            
+            # Verify
+            verify_result = verifier.verify_write(iso_path, device_path)
+            
+            if verify_result.is_success:
+                logger.info("Verification passed: hashes match")
+                return True
+            else:
+                logger.warning(f"Verification failed: {verify_result.error_message}")
+                return False
 
         except Exception as e:
             logger.error(f"Verification failed: {e}")

@@ -31,6 +31,8 @@ from lifus.core.updater import UpdateChecker
 from lifus.core.sounds import SoundManager, SoundEvent
 from lifus.core.profiles import ProfileManager, Profile
 from lifus.core.animations import AnimationManager
+from lifus.core.multiboot import MultiBootCreator
+from lifus.core.dependencies import DependencyInstaller
 from lifus.ui.iso_preview_dialog import ISOPreviewDialog
 from lifus.ui.device_health_dialog import DeviceHealthDialog
 from lifus.ui.statistics_dialog import StatisticsDialog
@@ -38,6 +40,8 @@ from lifus.ui.download_dialog import DownloadDialog
 from lifus.ui.wizard import SetupWizard
 from lifus.ui.update_dialog import UpdateDialog
 from lifus.ui.theme_dialog import ThemeDialog
+from lifus.ui.multiboot_dialog import MultiBootDialog
+from lifus.ui.dependencies_dialog import DependenciesDialog
 
 
 class WriterSignals(QObject):
@@ -245,6 +249,10 @@ class MainWindow(QMainWindow):
         write_action.triggered.connect(self.start_write)
         file_menu.addAction(write_action)
         
+        multiboot_action = QAction("&Multi-Boot USB...", self)
+        multiboot_action.triggered.connect(self.show_multiboot_dialog)
+        file_menu.addAction(multiboot_action)
+        
         file_menu.addSeparator()
         
         quit_action = QAction("&Quit", self)
@@ -277,6 +285,10 @@ class MainWindow(QMainWindow):
         update_action = QAction("Check for &Updates...", self)
         update_action.triggered.connect(self.check_for_updates)
         help_menu.addAction(update_action)
+        
+        deps_action = QAction("System &Dependencies...", self)
+        deps_action.triggered.connect(self.show_dependencies_dialog)
+        help_menu.addAction(deps_action)
         
         stats_action = QAction("&Statistics", self)
         stats_action.setShortcut("Ctrl+S")
@@ -682,6 +694,16 @@ class MainWindow(QMainWindow):
         """Show setup wizard."""
         dialog = SetupWizard(self.devices, self)
         dialog.write_started.connect(self.on_wizard_finished)
+        dialog.exec()
+    
+    def show_multiboot_dialog(self):
+        """Show multi-boot USB dialog."""
+        dialog = MultiBootDialog(self.devices, self)
+        dialog.exec()
+    
+    def show_dependencies_dialog(self):
+        """Show dependencies dialog."""
+        dialog = DependenciesDialog(self)
         dialog.exec()
     
     def on_wizard_finished(self, settings: dict):

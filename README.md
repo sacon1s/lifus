@@ -2,8 +2,6 @@
 
 Linux Bootable USB Creator
 
-**Status: Experimental (v0.x)**
-
 ![Python](https://img.shields.io/badge/Python-3.8+-blue)
 ![Qt](https://img.shields.io/badge/Qt-6.5+-green)
 ![License](https://img.shields.io/badge/License-GPLv3-orange)

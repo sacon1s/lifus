@@ -9,61 +9,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-#### Phase 1: Critical Improvements
-- **System Tray Integration** - Minimize to system tray with double-click to restore
-- **Setup Wizard** - Step-by-step guide for new users (Ctrl+N)
-- **Auto-Update Checker** - Check for new versions (Help -> Check for Updates)
-- **Keyboard Shortcuts** - Full keyboard navigation support
+#### Core Features
+- **Write Verification** - SHA256 hash verification after write
+- **Retry Mechanism** - Up to 3 automatic retries on failure
+- **Crash Recovery** - Save progress and resume interrupted writes
+- **Bad Block Checking** - Test USB for bad sectors before writing
+- **No Sudo Required** - Uses pkexec/polkit for privilege escalation
 
-#### Phase 2: UX and Visual
-- **Animations** - Smooth transitions and UI effects
-- **Sound Notifications** - Audio feedback for events (complete, failed, error)
-- **5 Color Themes** - Dark, Light, Blue, Green, Red with live preview
-- **Profile Manager** - Export/import user settings and configurations
-- **Theme Dialog** - Centralized appearance settings
+#### User Interface
+- **5 Color Themes** - Dark, Light, Blue, Green, Red
+- **Sound Notifications** - Audio feedback for events
+- **System Tray** - Minimize to tray with notifications
+- **Setup Wizard** - Step-by-step guide for new users
+- **Device Health Dialog** - SMART, speed test, secure erase, bad blocks
 
-#### Phase 3: Advanced Features
-- **Multi-Boot USB Creator** - Ventoy-style multiple ISOs on single USB
-  - GRUB bootloader with auto-detection
-  - Support for Linux and Windows ISOs
-  - Progress tracking during creation
+#### Advanced Features
+- **Multi-Boot USB** - Multiple ISOs on single drive (Ventoy-style)
 - **CLI Interface** - Command-line automation
-  - `list` - Show USB devices
-  - `analyze` - Analyze ISO files
-  - `write` - Write ISO to device
-- **Dependencies Manager** - System package integration
-  - Auto-detect package manager (pacman, apt, dnf)
-  - Check required/optional dependencies
-  - Install missing packages via GUI
+- **Dependencies Manager** - Auto-detect and install system packages
+- **Profile Manager** - Save/load configuration profiles
+- **Auto-Update Checker** - Check for new versions
 
-#### Phase 4: Quality and Localization
-- **Unit Tests** - 16 comprehensive tests for core modules
-  - Device manager, ISO analyzer, theme manager
-  - Config manager, profile manager, multi-boot creator
-  - Sound manager, dependency installer, CLI parser
-- **Documentation** - Comprehensive usage guide
-  - Installation instructions
-  - Feature documentation
-  - Troubleshooting guide
-  - Development guide
-- **Internationalization** - 5 languages
-  - English (EN)
-  - Russian (RU)
-  - German (DE)
-  - French (FR)
-  - Spanish (ES)
+#### Reliability
+- **Device Safety** - Only USB removable devices, size limits
+- **Enhanced Confirmation** - Type device name to confirm write
+- **PrivilegeManager** - pkexec-based privilege escalation
+- **Detailed Logging** - Comprehensive error reporting
 
-#### Safety Improvements
-- **Device Validation** - Only process removable USB devices
-- **Size Limits** - Skip devices < 128MB or > 2TB
-- **Transport Check** - Only accept USB transport type
-- **Enhanced Confirmation** - Require device name typing to confirm write
-- **Detailed Device Info** - Show vendor, model, size before write
+#### Internationalization
+- **5 Languages** - English, Russian, German, French, Spanish
 
 ### Fixed
 - PySide6 QAction import compatibility
 - Device health dialog thread safety
 - Download worker cancellation
+- Secure erase: removed multi-pass (bad for flash memory)
+
+### Security
+- **Safety Checks** - RM=1 flag, USB transport, size limits (128MB-2TB)
+- **No Root GUI** - Application runs as regular user
+- **Polkit Integration** - Proper privilege escalation via pkexec
 
 ## [0.1.0] - 2026-12-15
 
@@ -72,13 +57,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ISO writing with progress tracking
 - Auto-detection of ISO type (BIOS/UEFI/Hybrid)
 - Drag & Drop ISO support
-- Dark/Light themes with persistence
-- Device health monitoring (SMART, Speed Test, Secure Erase)
+- Dark/Light themes
+- Device health monitoring
 - ISO preview and download
-- Windows ISO (WIM) support
-- EFI bootloader installation (GRUB, Syslinux)
-- Usage statistics tracking
-- Multi-language support (EN, RU)
-- System notifications
-- Configuration persistence
+- Windows ISO support
+- EFI bootloader installation
+- Usage statistics
 - GitHub Actions CI

@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Phase 1: Critical Improvements
 - **System Tray Integration** - Minimize to system tray with double-click to restore
 - **Setup Wizard** - Step-by-step guide for new users (Ctrl+N)
-- **Auto-Update Checker** - Check for new versions (Help → Check for Updates)
+- **Auto-Update Checker** - Check for new versions (Help -> Check for Updates)
 - **Keyboard Shortcuts** - Full keyboard navigation support
 
 #### Phase 2: UX and Visual
@@ -52,6 +52,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - German (DE)
   - French (FR)
   - Spanish (ES)
+
+#### Safety Improvements
+- **Device Validation** - Only process removable USB devices
+- **Size Limits** - Skip devices < 128MB or > 2TB
+- **Transport Check** - Only accept USB transport type
+- **Enhanced Confirmation** - Require device name typing to confirm write
+- **Detailed Device Info** - Show vendor, model, size before write
 
 ### Fixed
 - PySide6 QAction import compatibility

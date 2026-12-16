@@ -11,7 +11,8 @@ from typing import Optional
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QLabel, QComboBox, QPushButton, QFileDialog, QProgressBar,
-    QGroupBox, QMessageBox, QStatusBar, QSpinBox, QMenuBar, QMenu, QApplication
+    QGroupBox, QMessageBox, QStatusBar, QSpinBox, QMenuBar, QMenu, QApplication,
+    QInputDialog, QLineEdit
 )
 from PySide6.QtCore import Qt, QThread, Signal, QObject, QMimeData
 from PySide6.QtGui import QAction, QDragEnterEvent, QDropEvent
@@ -434,6 +435,35 @@ class MainWindow(QMainWindow):
             )
             writer_logger.warning(f"No write permission for {device.path}")
             return
+        
+        # Safety check: verify device is actually removable
+        if not device.removable:
+            QMessageBox.critical(
+                self,
+                "Safety Error",
+                f"Device {device.path} is not marked as removable.\n"
+                "Writing to non-removable devices is not allowed for safety."
+            )
+            return
+        
+        # Safety check: verify device size is reasonable for USB
+        if device.size_gb < 0.12:  # Less than 128MB
+            QMessageBox.critical(
+                self,
+                "Safety Error",
+                f"Device {device.path} is too small ({device.size_human}).\n"
+                "Minimum USB size is 128MB."
+            )
+            return
+        
+        if device.size_gb > 2000:  # More than 2TB
+            QMessageBox.critical(
+                self,
+                "Safety Error",
+                f"Device {device.path} is too large ({device.size_human}).\n"
+                "Maximum USB size is 2TB. This may be an internal drive."
+            )
+            return
 
         # Check if device is mounted
         if is_device_mounted(device.path):
@@ -450,17 +480,41 @@ class MainWindow(QMainWindow):
             else:
                 return
 
-        # Confirm warning
-        reply = QMessageBox.warning(
-            self,
-            "Warning",
-            f"ALL DATA ON {device.path} WILL BE DESTROYED.\n\n"
-            "Are you sure you want to continue?",
-            QMessageBox.Yes | QMessageBox.No,
-            QMessageBox.No
+        # Enhanced confirmation dialog with detailed device info
+        confirm_text = (
+            f"WARNING: ALL DATA ON THE FOLLOWING DEVICE WILL BE DESTROYED!\n\n"
+            f"Device: {device.path}\n"
+            f"Model: {device.vendor} {device.model}\n"
+            f"Size: {device.size_human}\n"
+            f"Transport: USB (removable)\n\n"
+            f"ISO: {os.path.basename(self.iso_path)}\n"
+            f"Size: {os.path.getsize(self.iso_path) / (1024*1024):.0f} MB\n\n"
+            f"Partition scheme: {self.partition_combo.currentText()}\n"
+            f"File system: {self.fs_combo.currentText()}\n\n"
+            f"This action CANNOT be undone!\n"
+            f"Type the device name ({device.name}) to confirm:"
         )
-
-        if reply != QMessageBox.Yes:
+        
+        # Use input dialog for extra safety
+        from PySide6.QtWidgets import QInputDialog
+        device_name, ok = QInputDialog.getText(
+            self,
+            "Confirm Device",
+            confirm_text,
+            QLineEdit.Normal,
+            ""
+        )
+        
+        if not ok or device_name != device.name:
+            if device_name != device.name:
+                QMessageBox.warning(
+                    self,
+                    "Confirmation Failed",
+                    f"Device name mismatch.\n"
+                    f"Expected: {device.name}\n"
+                    f"Got: {device_name}\n\n"
+                    "Write cancelled for safety."
+                )
             return
 
         # Check if ISO info is available

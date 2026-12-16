@@ -85,12 +85,13 @@ def list_removable_devices() -> List[USBDevice]:
     """
     List all removable block devices (USB drives, etc.).
     Uses lsblk for reliable device enumeration.
+    Only returns devices marked as removable to prevent accidental data loss.
     """
     devices: List[USBDevice] = []
 
     try:
         result = subprocess.run(
-            ["lsblk", "-J", "-b", "-o", "NAME,SIZE,TYPE,RM,MODEL,VENDOR,MOUNTPOINT"],
+            ["lsblk", "-J", "-b", "-o", "NAME,SIZE,TYPE,TRAN,RM,MODEL,VENDOR,MOUNTPOINT"],
             capture_output=True,
             text=True,
             timeout=10
@@ -107,10 +108,16 @@ def list_removable_devices() -> List[USBDevice]:
             if dev.get("type") != "disk":
                 continue
 
-            # Check if removable (RM=1) or transport indicates USB
+            # CRITICAL SAFETY: Only process devices marked as removable (RM=1)
+            # This prevents accidental formatting of internal drives
             is_removable = dev.get("rm") == "1" or dev.get("rm") == 1
-
+            
             if not is_removable:
+                continue
+            
+            # Additional safety: only accept USB or unknown transport
+            transport = dev.get("tran", "").lower()
+            if transport and transport not in ["usb", ""]:
                 continue
 
             name = dev["name"]
@@ -118,8 +125,13 @@ def list_removable_devices() -> List[USBDevice]:
             model = dev.get("model", "").strip() or _get_device_model(name)
             vendor = dev.get("vendor", "").strip() or _get_device_vendor(name)
 
-            # Skip very small devices (< 1MB) - likely not USB drives
-            if size < 1024 * 1024:
+            # Safety: skip very small devices (< 128MB) - likely not USB drives
+            if size < 128 * 1024 * 1024:
+                continue
+            
+            # Safety: skip very large devices (> 2TB) - likely not USB drives
+            # Most USB drives are < 2TB
+            if size > 2 * 1024 * 1024 * 1024 * 1024:
                 continue
 
             # Get partitions

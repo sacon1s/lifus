@@ -8,17 +8,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.2.0] - 2026-12-16
 
 ### Added
+
+#### Phase 1: Critical Improvements
 - **System Tray Integration** - Minimize to system tray with double-click to restore
 - **Setup Wizard** - Step-by-step guide for new users (Ctrl+N)
 - **Auto-Update Checker** - Check for new versions (Help → Check for Updates)
 - **Keyboard Shortcuts** - Full keyboard navigation support
-  - Ctrl+O: Open ISO
-  - Ctrl+D: Download ISO
-  - Ctrl+W: Write to USB
-  - Ctrl+N: Setup Wizard
-  - Ctrl+T: Toggle theme
-  - Ctrl+Q: Quit
-  - F5: Refresh devices
+
+#### Phase 2: UX and Visual
+- **Animations** - Smooth transitions and UI effects
+- **Sound Notifications** - Audio feedback for events (complete, failed, error)
+- **5 Color Themes** - Dark, Light, Blue, Green, Red with live preview
+- **Profile Manager** - Export/import user settings and configurations
+- **Theme Dialog** - Centralized appearance settings
+
+#### Phase 3: Advanced Features
+- **Multi-Boot USB Creator** - Ventoy-style multiple ISOs on single USB
+  - GRUB bootloader with auto-detection
+  - Support for Linux and Windows ISOs
+  - Progress tracking during creation
+- **CLI Interface** - Command-line automation
+  - `list` - Show USB devices
+  - `analyze` - Analyze ISO files
+  - `write` - Write ISO to device
+- **Dependencies Manager** - System package integration
+  - Auto-detect package manager (pacman, apt, dnf)
+  - Check required/optional dependencies
+  - Install missing packages via GUI
+
+#### Phase 4: Quality and Localization
+- **Unit Tests** - 16 comprehensive tests for core modules
+  - Device manager, ISO analyzer, theme manager
+  - Config manager, profile manager, multi-boot creator
+  - Sound manager, dependency installer, CLI parser
+- **Documentation** - Comprehensive usage guide
+  - Installation instructions
+  - Feature documentation
+  - Troubleshooting guide
+  - Development guide
+- **Internationalization** - 5 languages
+  - English (EN)
+  - Russian (RU)
+  - German (DE)
+  - French (FR)
+  - Spanish (ES)
 
 ### Fixed
 - PySide6 QAction import compatibility

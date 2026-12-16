@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-16
+
+### Fixed
+- **Unified MultiBoot dialog style** - now matches main window styling
+- **Removed custom colors** from MultiBoot UI (no more blue/green buttons)
+- **Consistent QGroupBox layout** across all dialogs
+
+### Security
+- **Device safety validation** - blocks system disks and OS-containing devices
+- **Enhanced write protection** - warns about mounted devices
+- **Guaranteed process cancellation** - SIGTERM → SIGKILL on cancel
+
 ## [0.3.0] - 2026-12-16
 
 ### Major Release - Rufus-Level Reliability

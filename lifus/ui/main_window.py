@@ -26,10 +26,14 @@ from lifus.core.statistics import StatsManager, WriteRecord
 from lifus.core.windows_iso import is_windows_iso, prepare_windows_usb
 from lifus.core.bootloader import install_grub, install_syslinux
 from lifus.core.iso_compression import compress_iso, create_iso_from_directory
+from lifus.core.tray import TrayIcon
+from lifus.core.updater import UpdateChecker
 from lifus.ui.iso_preview_dialog import ISOPreviewDialog
 from lifus.ui.device_health_dialog import DeviceHealthDialog
 from lifus.ui.statistics_dialog import StatisticsDialog
 from lifus.ui.download_dialog import DownloadDialog
+from lifus.ui.wizard import SetupWizard
+from lifus.ui.update_dialog import UpdateDialog
 
 
 class WriterSignals(QObject):
@@ -80,11 +84,13 @@ class MainWindow(QMainWindow):
         self.current_theme = self.config.get_theme()
         self.stats_manager = StatsManager()
         self.write_start_time = None
+        self.tray_icon = None
         
         writer_logger.info("Lifus application started")
 
         self.init_ui()
         self.init_menu()
+        self.init_tray()
         self.refresh_devices()
 
     def init_ui(self):
@@ -257,6 +263,15 @@ class MainWindow(QMainWindow):
         
         # Help menu
         help_menu = menubar.addMenu("&Help")
+        
+        wizard_action = QAction("&Setup Wizard", self)
+        wizard_action.setShortcut("Ctrl+N")
+        wizard_action.triggered.connect(self.show_wizard)
+        help_menu.addAction(wizard_action)
+        
+        update_action = QAction("Check for &Updates...", self)
+        update_action.triggered.connect(self.check_for_updates)
+        help_menu.addAction(update_action)
         
         stats_action = QAction("&Statistics", self)
         stats_action.setShortcut("Ctrl+S")
@@ -525,11 +540,24 @@ class MainWindow(QMainWindow):
             )
             if reply == QMessageBox.Yes:
                 self.writer.cancel()
+                if self.tray_icon:
+                    self.tray_icon.hide()
                 event.accept()
             else:
                 event.ignore()
         else:
-            event.accept()
+            # Minimize to tray instead of closing
+            if self.tray_icon and self.tray_icon.tray_icon:
+                self.hide()
+                self.tray_icon.show_message(
+                    "Lifus",
+                    "Lifus is running in the system tray.\nDouble-click to restore."
+                )
+                event.ignore()
+            else:
+                if self.tray_icon:
+                    self.tray_icon.hide()
+                event.accept()
 
     def dragEnterEvent(self, event: QDragEnterEvent):
         """Handle drag enter event."""
@@ -598,3 +626,57 @@ class MainWindow(QMainWindow):
         """Show download dialog."""
         dialog = DownloadDialog(self)
         dialog.exec()
+
+    def init_tray(self):
+        """Initialize system tray icon."""
+        self.tray_icon = TrayIcon(self)
+        self.tray_icon.show_window.connect(self.show_from_tray)
+        self.tray_icon.quit_app.connect(self.close)
+    
+    def show_from_tray(self):
+        """Show window from tray."""
+        self.show()
+        self.raise_()
+        self.activateWindow()
+    
+    def check_for_updates(self):
+        """Check for application updates."""
+        dialog = UpdateDialog(self)
+        dialog.exec()
+    
+    def show_wizard(self):
+        """Show setup wizard."""
+        dialog = SetupWizard(self.devices, self)
+        dialog.write_started.connect(self.on_wizard_finished)
+        dialog.exec()
+    
+    def on_wizard_finished(self, settings: dict):
+        """Handle wizard completion."""
+        # Apply settings from wizard
+        device_index = settings.get("device_index", 0)
+        iso_path = settings.get("iso_path", "")
+        partition_scheme = settings.get("partition_scheme", "MBR")
+        filesystem = settings.get("filesystem", "FAT32")
+        
+        # Set device
+        if 0 <= device_index < len(self.devices):
+            self.device_combo.setCurrentIndex(device_index)
+        
+        # Set ISO
+        if iso_path:
+            self.iso_path = iso_path
+            self.iso_path_label.setText(os.path.basename(iso_path))
+            self.iso_path_label.setStyleSheet("color: black;")
+        
+        # Set partition scheme
+        self.partition_combo.setCurrentText(partition_scheme)
+        
+        # Set filesystem
+        self.fs_combo.setCurrentText(filesystem)
+        
+        # Show confirmation
+        QMessageBox.information(
+            self,
+            "Wizard Complete",
+            "Settings applied from wizard.\nClick START to begin writing."
+        )

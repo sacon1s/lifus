@@ -554,15 +554,26 @@ class MainWindow(QMainWindow):
         self.progress_bar.setValue(int(progress.percentage))
 
         speed_mb = progress.speed / (1024 * 1024)
+        
+        # Build status message
+        status_parts = []
+        
+        if progress.retry_count > 0:
+            status_parts.append(f"Retry {progress.retry_count}/{progress.max_retries}")
+        
+        if progress.message:
+            status_parts.append(progress.message)
+        
+        if speed_mb > 0:
+            status_parts.append(f"{speed_mb:.1f} MB/s")
+        
         if progress.eta_seconds > 0:
             eta_min = int(progress.eta_seconds // 60)
             eta_sec = int(progress.eta_seconds % 60)
-            self.status_label.setText(
-                f"{progress.message} - {speed_mb:.1f} MB/s - "
-                f"ETA: {eta_min}:{eta_sec:02d}"
-            )
-        else:
-            self.status_label.setText(progress.message)
+            status_parts.append(f"ETA: {eta_min}:{eta_sec:02d}")
+        
+        status_text = " - ".join(status_parts) if status_parts else "Ready"
+        self.status_label.setText(status_text)
 
     def on_write_finished(self, success: bool, message: str):
         """Handle write completion."""

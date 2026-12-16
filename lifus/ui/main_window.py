@@ -44,6 +44,7 @@ from lifus.ui.update_dialog import UpdateDialog
 from lifus.ui.theme_dialog import ThemeDialog
 from lifus.ui.multiboot_dialog import MultiBootDialog
 from lifus.ui.dependencies_dialog import DependenciesDialog
+from lifus.ui.advanced_multiboot_dialog import AdvancedMultiBootDialog
 from lifus.ui.badblock_dialog import BadBlockDialog
 
 
@@ -758,8 +759,8 @@ class MainWindow(QMainWindow):
         dialog.exec()
     
     def show_multiboot_dialog(self):
-        """Show multi-boot USB dialog."""
-        dialog = MultiBootDialog(self.devices, self)
+        """Show advanced multi-boot USB dialog."""
+        dialog = AdvancedMultiBootDialog(self.devices, self)
         dialog.exec()
     
     def show_dependencies_dialog(self):

@@ -34,6 +34,7 @@ from lifus.core.profiles import ProfileManager, Profile
 from lifus.core.animations import AnimationManager
 from lifus.core.multiboot import MultiBootCreator
 from lifus.core.dependencies import DependencyInstaller
+from lifus.core.bad_blocks import BadBlockChecker
 from lifus.ui.iso_preview_dialog import ISOPreviewDialog
 from lifus.ui.device_health_dialog import DeviceHealthDialog
 from lifus.ui.statistics_dialog import StatisticsDialog
@@ -43,6 +44,7 @@ from lifus.ui.update_dialog import UpdateDialog
 from lifus.ui.theme_dialog import ThemeDialog
 from lifus.ui.multiboot_dialog import MultiBootDialog
 from lifus.ui.dependencies_dialog import DependenciesDialog
+from lifus.ui.badblock_dialog import BadBlockDialog
 
 
 class WriterSignals(QObject):

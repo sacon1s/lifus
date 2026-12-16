@@ -14,11 +14,12 @@ import tempfile
 import shutil
 from dataclasses import dataclass
 from enum import Enum
-from typing import Callable, Optional
+from typing import Callable, Optional, List
 
 from lifus.core.iso_analyzer import ISOInfo, BootMode
 from lifus.core.privileges import PrivilegeManager
 from lifus.core.verifier import ISOWriter as ISOVerifier, VerifyResult
+from lifus.core.crash_recovery import CrashRecovery
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,7 @@ class AdvancedISOWriter:
         self.max_retries = max_retries
         self.verify_after_write = verify_after_write
         self._retry_count = 0
+        self.crash_recovery = CrashRecovery()
 
     def set_progress_callback(self, callback: Callable[[WriteProgress], None]):
         """Set callback for progress updates."""
@@ -86,115 +88,139 @@ class AdvancedISOWriter:
         iso_info: ISOInfo
     ) -> bool:
         """
-        Write ISO with retry mechanism and optional verification.
+        Write ISO with retry mechanism, crash recovery, and optional verification.
         """
         if self._cancel_flag:
             return False
 
         self._retry_count = 0
+        file_size = os.path.getsize(iso_path)
         
-        # Retry loop
-        while self._retry_count <= self.max_retries:
-            try:
-                file_size = os.path.getsize(iso_path)
-                self._cancel_flag = False
+        # Start crash recovery session
+        import uuid
+        session_id = str(uuid.uuid4())
+        self.crash_recovery.start_session(
+            session_id=session_id,
+            iso_path=iso_path,
+            device_path=device_path,
+            total_bytes=file_size,
+            block_size=4 * 1024 * 1024
+        )
+        
+        try:
+            # Retry loop
+            while self._retry_count <= self.max_retries:
+                try:
+                    self._cancel_flag = False
 
-                # Step 1: Analyze
-                self._report_progress(WriteProgress(
-                    bytes_written=0,
-                    total_bytes=file_size,
-                    speed=0,
-                    eta_seconds=0,
-                    status=WriteStatus.ANALYZING,
-                    message=f"Analyzing ISO: {iso_info.boot_mode.value}",
-                    retry_count=self._retry_count,
-                    max_retries=self.max_retries
-                ))
-                time.sleep(0.5)
+                    # Step 1: Analyze
+                    self._report_progress(WriteProgress(
+                        bytes_written=0,
+                        total_bytes=file_size,
+                        speed=0,
+                        eta_seconds=0,
+                        status=WriteStatus.ANALYZING,
+                        message=f"Analyzing ISO: {iso_info.boot_mode.value}",
+                        retry_count=self._retry_count,
+                        max_retries=self.max_retries
+                    ))
+                    time.sleep(0.5)
 
-                # Step 2: Format and partition
-                if not self._format_and_partition(device_path, iso_info):
-                    return False
+                    # Step 2: Format and partition
+                    if not self._format_and_partition(device_path, iso_info):
+                        self.crash_recovery.complete_session(False)
+                        return False
 
-                # Step 3: Copy ISO contents or write image
-                success = False
-                if iso_info.is_hybrid and self._should_use_dd(iso_path):
-                    # For hybrid ISOs, use dd for reliability
-                    success = self._write_with_retry(iso_path, device_path)
-                else:
-                    # For non-hybrid, mount and copy
-                    success = self._mount_and_copy(iso_path, device_path, iso_info)
+                    # Step 3: Copy ISO contents or write image
+                    success = False
+                    if iso_info.is_hybrid and self._should_use_dd(iso_path):
+                        # For hybrid ISOs, use dd for reliability
+                        success = self._write_with_retry(iso_path, device_path)
+                    else:
+                        # For non-hybrid, mount and copy
+                        success = self._mount_and_copy(iso_path, device_path, iso_info)
 
-                if not success:
-                    self._retry_count += 1
-                    if self._retry_count <= self.max_retries:
-                        logger.warning(f"Write failed, retry {self._retry_count}/{self.max_retries}")
+                    if not success:
+                        self._retry_count += 1
+                        if self._retry_count <= self.max_retries:
+                            logger.warning(f"Write failed, retry {self._retry_count}/{self.max_retries}")
+                            self._report_progress(WriteProgress(
+                                bytes_written=0,
+                                total_bytes=file_size,
+                                speed=0,
+                                eta_seconds=0,
+                                status=WriteStatus.RETRYING,
+                                message=f"Retrying... ({self._retry_count}/{self.max_retries})",
+                                retry_count=self._retry_count,
+                                max_retries=self.max_retries
+                            ))
+                            time.sleep(2)  # Wait before retry
+                            continue
+                        else:
+                            logger.error(f"Write failed after {self.max_retries} retries")
+                            self.crash_recovery.complete_session(False)
+                            return False
+
+                    # Update crash recovery progress
+                    self.crash_recovery.update_progress(file_size)
+
+                    # Step 4: Verify if enabled
+                    if self.verify_after_write:
                         self._report_progress(WriteProgress(
-                            bytes_written=0,
+                            bytes_written=file_size,
                             total_bytes=file_size,
                             speed=0,
                             eta_seconds=0,
-                            status=WriteStatus.RETRYING,
-                            message=f"Retrying... ({self._retry_count}/{self.max_retries})",
+                            status=WriteStatus.VERIFYING,
+                            message="Verifying write...",
                             retry_count=self._retry_count,
                             max_retries=self.max_retries
                         ))
-                        time.sleep(2)  # Wait before retry
-                        continue
-                    else:
-                        logger.error(f"Write failed after {self.max_retries} retries")
-                        return False
+                        
+                        if not self._verify_write(iso_path, device_path):
+                            logger.warning("Verification failed, but continuing (hybrid ISO)")
 
-                # Step 4: Verify if enabled
-                if self.verify_after_write:
                     self._report_progress(WriteProgress(
                         bytes_written=file_size,
                         total_bytes=file_size,
                         speed=0,
                         eta_seconds=0,
-                        status=WriteStatus.VERIFYING,
-                        message="Verifying write...",
+                        status=WriteStatus.COMPLETED,
+                        message="Write completed successfully",
                         retry_count=self._retry_count,
                         max_retries=self.max_retries
                     ))
+
+                    self.crash_recovery.complete_session(True)
+                    return True
+
+                except Exception as e:
+                    logger.error(f"Write failed: {e}", exc_info=True)
+                    self._retry_count += 1
                     
-                    if not self._verify_write(iso_path, device_path):
-                        logger.warning("Verification failed, but continuing (hybrid ISO)")
-
-                self._report_progress(WriteProgress(
-                    bytes_written=file_size,
-                    total_bytes=file_size,
-                    speed=0,
-                    eta_seconds=0,
-                    status=WriteStatus.COMPLETED,
-                    message="Write completed successfully",
-                    retry_count=self._retry_count,
-                    max_retries=self.max_retries
-                ))
-
-                return True
-
-            except Exception as e:
-                logger.error(f"Write failed: {e}", exc_info=True)
-                self._retry_count += 1
-                
-                if self._retry_count > self.max_retries:
-                    self._report_progress(WriteProgress(
-                        bytes_written=0,
-                        total_bytes=0,
-                        speed=0,
-                        eta_seconds=0,
-                        status=WriteStatus.FAILED,
-                        message=f"Error: {str(e)}",
-                        retry_count=self._retry_count,
-                        max_retries=self.max_retries
-                    ))
-                    return False
-                
-                logger.warning(f"Error occurred, retry {self._retry_count}/{self.max_retries}")
-                time.sleep(2)
-        
-        return False
+                    if self._retry_count > self.max_retries:
+                        self.crash_recovery.complete_session(False)
+                        self._report_progress(WriteProgress(
+                            bytes_written=0,
+                            total_bytes=0,
+                            speed=0,
+                            eta_seconds=0,
+                            status=WriteStatus.FAILED,
+                            message=f"Error: {str(e)}",
+                            retry_count=self._retry_count,
+                            max_retries=self.max_retries
+                        ))
+                        return False
+                    
+                    logger.warning(f"Error occurred, retry {self._retry_count}/{self.max_retries}")
+                    time.sleep(2)
+            
+            self.crash_recovery.complete_session(False)
+            return False
+            
+        except Exception as e:
+            self.crash_recovery.complete_session(False)
+            raise
     
     def _write_with_retry(self, iso_path: str, device_path: str) -> bool:
         """
@@ -512,7 +538,16 @@ class AdvancedISOWriter:
     def cancel(self):
         """Cancel the current write operation."""
         self._cancel_flag = True
-
+        self.crash_recovery.cancel_session()
+    
+    def can_resume(self) -> bool:
+        """Check if there's a write operation that can be resumed."""
+        return self.crash_recovery.can_resume()
+    
+    def get_resume_info(self) -> Optional[dict]:
+        """Get information about resumable write operation."""
+        return self.crash_recovery.get_resume_info()
+    
     def is_running(self) -> bool:
         """Check if a write operation is in progress."""
         return self._cancel_flag is False  # Simplified check

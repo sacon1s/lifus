@@ -107,6 +107,19 @@ class DeviceHealthDialog(QDialog):
         erase_group.setLayout(erase_layout)
         layout.addWidget(erase_group)
         
+        # Bad Block Check group
+        badblock_group = QGroupBox("Bad Block Check")
+        badblock_layout = QVBoxLayout()
+        
+        badblock_layout.addWidget(QLabel("Check device for bad sectors before writing."))
+        
+        badblock_btn = QPushButton("Run Bad Block Check")
+        badblock_btn.clicked.connect(self.run_badblock_check)
+        badblock_layout.addWidget(badblock_btn)
+        
+        badblock_group.setLayout(badblock_layout)
+        layout.addWidget(badblock_group)
+        
         # Close button
         close_btn = QPushButton("Close")
         close_btn.clicked.connect(self.close)
@@ -200,6 +213,12 @@ Read Time: {result.read_time_sec} s
     def on_error(self, error_msg):
         """Handle error."""
         QMessageBox.critical(self, "Error", error_msg)
+
+    def run_badblock_check(self):
+        """Run bad block check."""
+        from lifus.ui.badblock_dialog import BadBlockDialog
+        dialog = BadBlockDialog(self.device_path, self)
+        dialog.exec()
 
     def closeEvent(self, event):
         """Handle close."""

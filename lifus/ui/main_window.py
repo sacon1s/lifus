@@ -426,15 +426,9 @@ class MainWindow(QMainWindow):
 
         # Check if device is writable
         if not os.access(device.path, os.W_OK):
-            QMessageBox.critical(
-                self,
-                "Permission Denied",
-                f"Cannot write to {device.path}.\n\n"
-                "Please run Lifus with root privileges:\n"
-                "sudo ./lifus.sh"
-            )
-            writer_logger.warning(f"No write permission for {device.path}")
-            return
+            # Device not writable - will need pkexec
+            writer_logger.info(f"Device {device.path} requires elevated privileges")
+            # Continue anyway - pkexec will handle it
         
         # Safety check: verify device is actually removable
         if not device.removable:

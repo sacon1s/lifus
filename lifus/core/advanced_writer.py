@@ -1,6 +1,7 @@
 """
 Advanced ISO writer for Lifus.
 Formats device, creates partitions, and copies ISO contents.
+Uses pkexec/polkit for privilege escalation instead of running as root.
 """
 
 import os
@@ -15,6 +16,7 @@ from enum import Enum
 from typing import Callable, Optional
 
 from lifus.core.iso_analyzer import ISOInfo, BootMode
+from lifus.core.privileges import PrivilegeManager
 
 logger = logging.getLogger(__name__)
 
@@ -51,11 +53,13 @@ class WriteProgress:
 class AdvancedISOWriter:
     """
     Advanced ISO writer that formats, partitions, and copies ISO contents.
+    Uses PrivilegeManager for operations requiring root.
     """
 
     def __init__(self):
         self._cancel_flag = False
         self._progress_callback: Optional[Callable[[WriteProgress], None]] = None
+        self.privilege_manager = PrivilegeManager()
 
     def set_progress_callback(self, callback: Callable[[WriteProgress], None]):
         """Set callback for progress updates."""
@@ -138,100 +142,41 @@ class AdvancedISOWriter:
     def _write_with_dd(self, iso_path: str, device_path: str) -> bool:
         """
         Write ISO using dd (for hybrid ISOs).
+        Uses PrivilegeManager for elevated privileges.
         """
         file_size = os.path.getsize(iso_path)
-        block_size = 4 * 1024 * 1024  # 4MB
 
-        cmd = [
-            "dd",
-            f"if={iso_path}",
-            f"of={device_path}",
-            f"bs={block_size}",
-            "status=progress",
-            "conv=fsync"
-        ]
-
-        logger.info(f"Writing with dd: {' '.join(cmd)}")
+        logger.info(f"Writing with dd: {iso_path} -> {device_path}")
 
         try:
             start_time = time.time()
-            process = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True
-            )
-
-            last_bytes = 0
-            last_time = start_time
-
-            while process.poll() is None:
-                if self._cancel_flag:
-                    process.terminate()
-                    self._report_progress(WriteProgress(
-                        bytes_written=last_bytes,
-                        total_bytes=file_size,
-                        speed=0,
-                        eta_seconds=0,
-                        status=WriteStatus.CANCELLED,
-                        message="Write cancelled by user"
-                    ))
-                    return False
-
-                line = process.stderr.readline()
-                if line and "bytes" in line:
-                    try:
-                        parts = line.split()
-                        if parts:
-                            bytes_str = parts[0].replace(",", "")
-                            bytes_written = int(bytes_str)
-                            current_time = time.time()
-                            elapsed = current_time - last_time
-
-                            if elapsed > 0:
-                                speed = (bytes_written - last_bytes) / elapsed
-                                remaining = file_size - bytes_written
-                                eta = remaining / speed if speed > 0 else 0
-
-                                self._report_progress(WriteProgress(
-                                    bytes_written=bytes_written,
-                                    total_bytes=file_size,
-                                    speed=speed,
-                                    eta_seconds=eta,
-                                    status=WriteStatus.WRITING,
-                                    message=f"Writing... {bytes_written / (1024*1024):.1f} MB"
-                                ))
-
-                            last_bytes = bytes_written
-                            last_time = current_time
-                    except (ValueError, IndexError):
-                        pass
-
-                time.sleep(0.1)
-
-            returncode = process.returncode
-
-            if returncode == 0:
+            
+            # Use privilege manager to run dd with pkexec
+            success, error = self.privilege_manager.write_device(device_path, iso_path, "4M")
+            
+            if not success:
                 self._report_progress(WriteProgress(
-                    bytes_written=file_size,
-                    total_bytes=file_size,
-                    speed=0,
-                    eta_seconds=0,
-                    status=WriteStatus.COMPLETED,
-                    message="Write completed successfully"
-                ))
-                return True
-            else:
-                stderr_output = process.stderr.read()
-                self._report_progress(WriteProgress(
-                    bytes_written=last_bytes,
+                    bytes_written=0,
                     total_bytes=file_size,
                     speed=0,
                     eta_seconds=0,
                     status=WriteStatus.FAILED,
-                    message=f"dd failed: {stderr_output}"
+                    message=f"dd failed: {error}"
                 ))
                 return False
+            
+            # Calculate elapsed time for progress
+            elapsed = time.time() - start_time
+            
+            self._report_progress(WriteProgress(
+                bytes_written=file_size,
+                total_bytes=file_size,
+                speed=file_size / elapsed if elapsed > 0 else 0,
+                eta_seconds=0,
+                status=WriteStatus.COMPLETED,
+                message="Write completed successfully"
+            ))
+            return True
 
         except Exception as e:
             logger.error(f"dd write failed: {e}")
@@ -240,6 +185,7 @@ class AdvancedISOWriter:
     def _format_and_partition(self, device_path: str, iso_info: ISOInfo) -> bool:
         """
         Format device and create partitions based on ISO analysis.
+        Uses PrivilegeManager for disk operations.
         """
         self._report_progress(WriteProgress(
             bytes_written=0,
@@ -255,22 +201,16 @@ class AdvancedISOWriter:
 
         try:
             # Create partition table
-            result = subprocess.run(
-                ["parted", "-s", device_path, "mklabel", partition_scheme],
-                capture_output=True,
-                text=True,
-                timeout=30
-            )
-
-            if result.returncode != 0:
-                logger.error(f"Failed to create partition table: {result.stderr}")
+            success, error = self.privilege_manager.create_partition_table(device_path, partition_scheme)
+            if not success:
+                logger.error(f"Failed to create partition table: {error}")
                 self._report_progress(WriteProgress(
                     bytes_written=0,
                     total_bytes=0,
                     speed=0,
                     eta_seconds=0,
                     status=WriteStatus.FAILED,
-                    message=f"Partition failed: {result.stderr}"
+                    message=f"Partition failed: {error}"
                 ))
                 return False
 
@@ -278,41 +218,26 @@ class AdvancedISOWriter:
             if iso_info.has_efi or iso_info.is_hybrid:
                 # Create small FAT32 EFI partition (200MB)
                 efi_size = "200MB"
-                result = subprocess.run(
-                    ["parted", "-s", device_path, "mkpart", "EFI", "fat32", "0%", efi_size],
-                    capture_output=True,
-                    text=True,
-                    timeout=30
+                success, error = self.privilege_manager.create_partition(
+                    device_path, "EFI", "fat32", "0%", efi_size
                 )
-                if result.returncode != 0:
-                    logger.warning(f"Failed to create EFI partition: {result.stderr}")
-
-                # Set boot flag
-                subprocess.run(
-                    ["parted", "-s", device_path, "set", "1", "boot", "on"],
-                    capture_output=True,
-                    timeout=30
-                )
-
-                # Format EFI partition
-                efi_partition = f"{device_path}1"
-                result = subprocess.run(
-                    ["mkfs.fat", "-F", "32", efi_partition],
-                    capture_output=True,
-                    timeout=60
-                )
+                if not success:
+                    logger.warning(f"Failed to create EFI partition: {error}")
+                else:
+                    # Set boot flag
+                    self.privilege_manager.set_partition_flag(device_path, "1", "boot")
+                    
+                    # Format EFI partition
+                    efi_partition = f"{device_path}1"
+                    self.privilege_manager.format_partition(efi_partition, "fat32")
 
             # Create data partition (remaining space)
             start = "200MB" if (iso_info.has_efi or iso_info.is_hybrid) else "0%"
-            result = subprocess.run(
-                ["parted", "-s", device_path, "mkpart", "Data", "fat32", start, "100%"],
-                capture_output=True,
-                text=True,
-                timeout=30
+            success, error = self.privilege_manager.create_partition(
+                device_path, "Data", "fat32", start, "100%"
             )
-
-            if result.returncode != 0:
-                logger.error(f"Failed to create data partition: {result.stderr}")
+            if not success:
+                logger.error(f"Failed to create data partition: {error}")
                 return False
 
             # Format data partition
@@ -328,14 +253,9 @@ class AdvancedISOWriter:
                 message="Formatting partition..."
             ))
 
-            result = subprocess.run(
-                ["mkfs.fat", "-F", "32", data_partition],
-                capture_output=True,
-                timeout=60
-            )
-
-            if result.returncode != 0:
-                logger.error(f"Failed to format partition: {result.stderr}")
+            success, error = self.privilege_manager.format_partition(data_partition, "fat32")
+            if not success:
+                logger.error(f"Failed to format partition: {error}")
                 return False
 
             logger.info("Partitioning and formatting completed")

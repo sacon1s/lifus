@@ -1,6 +1,7 @@
 """
 Lifus - Linux Bootable USB Creator
 A Linux port of Rufus for creating bootable USB drives.
+Runs as regular user, uses pkexec/polkit for disk operations.
 """
 
 import sys
@@ -28,7 +29,7 @@ def main():
 
     app = QApplication(sys.argv)
     app.setApplicationName("Lifus")
-    app.setApplicationVersion("0.1.0")
+    app.setApplicationVersion("0.2.0-alpha")
     app.setOrganizationName("Lifus")
 
     # Load configuration

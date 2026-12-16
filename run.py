@@ -2,6 +2,7 @@
 """
 Quick launcher for Lifus without installation.
 Run this script to start Lifus directly from source.
+Runs as regular user, uses pkexec for disk operations.
 """
 
 import sys

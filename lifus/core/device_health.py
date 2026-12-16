@@ -229,40 +229,64 @@ def secure_erase(device_path: str, method: str = "quick") -> bool:
     Securely erase a device.
     
     Methods:
-    - quick: Write zeros once
-    - secure: Write zeros 3 times
-    - dod: DoD 5220.22-M standard (7 passes)
+    - quick: Write zeros once (recommended for USB flash)
+    - trim: Use blkdiscard/TRIM for SSD (if supported)
+    
+    Note: Multiple passes (3, 7) are NOT recommended for flash memory
+    as they cause unnecessary wear without improving security.
     """
     try:
-        if method == "quick":
-            passes = 1
-        elif method == "secure":
-            passes = 3
-        elif method == "dod":
-            passes = 7
-        else:
-            logger.error(f"Unknown erase method: {method}")
-            return False
+        # Get device info to determine best method
+        result = subprocess.run(
+            ["lsblk", "-d", "-o", "ROTA", "-n", device_path],
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
         
-        logger.info(f"Starting secure erase: {passes} passes on {device_path}")
+        is_rotational = False
+        if result.returncode == 0:
+            try:
+                rota = int(result.stdout.strip())
+                is_rotational = (rota == 1)  # 1 = HDD, 0 = SSD/USB
+            except ValueError:
+                pass
         
-        for i in range(passes):
-            logger.info(f"Pass {i+1}/{passes}...")
-            
-            # Write zeros
+        logger.info(f"Starting erase on {device_path} (rotational={is_rotational})")
+        
+        if method == "trim" and not is_rotational:
+            # For SSD/USB: use blkdiscard if available
+            logger.info("Using TRIM/discard for flash device")
             result = subprocess.run(
-                ["dd", f"if=/dev/zero", f"of={device_path}", "bs=4M", "status=progress"],
+                ["blkdiscard", device_path],
                 capture_output=True,
                 text=True,
-                timeout=3600  # 1 hour timeout
+                timeout=300
             )
             
-            if result.returncode != 0:
-                logger.error(f"Erase pass {i+1} failed")
-                return False
+            if result.returncode == 0:
+                logger.info("TRIM/discard completed")
+                return True
+            else:
+                logger.warning(f"blkdiscard failed: {result.stderr}, falling back to zero fill")
+                # Fall through to quick method
         
-        logger.info("Secure erase completed")
-        return True
+        # For all devices: single pass zero fill
+        logger.info("Single pass zero fill (recommended for flash)")
+        
+        result = subprocess.run(
+            ["dd", f"if=/dev/zero", f"of={device_path}", "bs=4M", "status=progress"],
+            capture_output=True,
+            text=True,
+            timeout=3600
+        )
+        
+        if result.returncode == 0:
+            logger.info("Erase completed")
+            return True
+        else:
+            logger.error(f"Erase failed: {result.stderr}")
+            return False
         
     except Exception as e:
         logger.error(f"Secure erase failed: {e}")

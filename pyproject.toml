@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lifus"
-version = "0.1.0"
-description = "Linux bootable USB creator - A port of Rufus for Linux"
+version = "0.2.0-alpha"
+description = "Linux bootable USB creator - Experimental"
 readme = "README.md"
 license = {text = "GPL-3.0"}
 authors = [

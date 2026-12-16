@@ -93,9 +93,10 @@ class DeviceHealthDialog(QDialog):
         erase_layout = QVBoxLayout()
         
         erase_layout.addWidget(QLabel("Warning: This will permanently erase all data!"))
+        erase_layout.addWidget(QLabel("Note: Single pass is recommended for USB flash drives."))
         
         self.erase_combo = QComboBox()
-        self.erase_combo.addItems(["Quick (1 pass)", "Secure (3 passes)", "DoD (7 passes)"])
+        self.erase_combo.addItems(["Quick (1 pass, recommended)", "TRIM/Discard (SSD only)"])
         erase_layout.addWidget(self.erase_combo)
         
         erase_btn = QPushButton("Erase Device")
@@ -169,7 +170,7 @@ Read Time: {result.read_time_sec} s
 
     def secure_erase(self):
         """Secure erase device."""
-        method = self.erase_combo.currentText().split()[0].lower()
+        method = "quick" if self.erase_combo.currentIndex() == 0 else "trim"
         
         reply = QMessageBox.warning(
             self,

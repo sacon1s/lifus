@@ -28,12 +28,16 @@ from lifus.core.bootloader import install_grub, install_syslinux
 from lifus.core.iso_compression import compress_iso, create_iso_from_directory
 from lifus.core.tray import TrayIcon
 from lifus.core.updater import UpdateChecker
+from lifus.core.sounds import SoundManager, SoundEvent
+from lifus.core.profiles import ProfileManager, Profile
+from lifus.core.animations import AnimationManager
 from lifus.ui.iso_preview_dialog import ISOPreviewDialog
 from lifus.ui.device_health_dialog import DeviceHealthDialog
 from lifus.ui.statistics_dialog import StatisticsDialog
 from lifus.ui.download_dialog import DownloadDialog
 from lifus.ui.wizard import SetupWizard
 from lifus.ui.update_dialog import UpdateDialog
+from lifus.ui.theme_dialog import ThemeDialog
 
 
 class WriterSignals(QObject):
@@ -85,6 +89,8 @@ class MainWindow(QMainWindow):
         self.stats_manager = StatsManager()
         self.write_start_time = None
         self.tray_icon = None
+        self.sound_manager = SoundManager(enabled=True)
+        self.profile_manager = ProfileManager()
         
         writer_logger.info("Lifus application started")
 
@@ -256,10 +262,9 @@ class MainWindow(QMainWindow):
         
         view_menu.addSeparator()
         
-        theme_action = QAction("&Toggle Theme", self)
-        theme_action.setShortcut("Ctrl+T")
-        theme_action.triggered.connect(self.toggle_theme)
-        view_menu.addAction(theme_action)
+        appearance_action = QAction("&Appearance...", self)
+        appearance_action.triggered.connect(self.show_theme_dialog)
+        view_menu.addAction(appearance_action)
         
         # Help menu
         help_menu = menubar.addMenu("&Help")
@@ -284,9 +289,36 @@ class MainWindow(QMainWindow):
 
     def toggle_theme(self):
         """Toggle between dark and light theme."""
-        self.current_theme = ThemeManager.toggle_theme(QApplication.instance(), self.current_theme)
-        self.config.set_theme(self.current_theme)
-        writer_logger.info(f"Theme changed to: {self.current_theme}")
+        # Find next theme in list
+        current_index = ThemeManager.AVAILABLE_THEMES.index(self.current_theme)
+        next_index = (current_index + 1) % len(ThemeManager.AVAILABLE_THEMES)
+        new_theme = ThemeManager.AVAILABLE_THEMES[next_index]
+        
+        ThemeManager.apply_theme(QApplication.instance(), new_theme)
+        self.current_theme = new_theme
+        self.config.set_theme(new_theme)
+        writer_logger.info(f"Theme changed to: {new_theme}")
+    
+    def show_theme_dialog(self):
+        """Show theme selection dialog."""
+        dialog = ThemeDialog(self.current_theme, self)
+        dialog.theme_changed.connect(self.on_theme_changed)
+        dialog.exec()
+        
+        if dialog.result():
+            new_theme = dialog.get_theme()
+            if new_theme != self.current_theme:
+                ThemeManager.apply_theme(QApplication.instance(), new_theme)
+                self.current_theme = new_theme
+                self.config.set_theme(new_theme)
+            
+            self.sound_manager.set_enabled(dialog.get_sound_enabled())
+            self.sound_manager.set_volume(dialog.get_volume())
+    
+    def on_theme_changed(self, theme_name: str):
+        """Handle live theme preview."""
+        if theme_name in ThemeManager.AVAILABLE_THEMES:
+            ThemeManager.apply_theme(QApplication.instance(), theme_name)
 
     def show_about(self):
         """Show about dialog."""
@@ -503,11 +535,13 @@ class MainWindow(QMainWindow):
             self.status_label.setText("✓ Write completed successfully")
             self.progress_bar.setValue(100)
             writer_logger.info("Write operation completed successfully")
+            self.sound_manager.play_write_complete()
             QMessageBox.information(self, "Success", message)
             self.show_notification("Lifus", "Write completed successfully!")
         else:
             self.status_label.setText("✗ Write failed")
             writer_logger.error(f"Write operation failed: {message}")
+            self.sound_manager.play_write_failed()
             QMessageBox.critical(
                 self, 
                 "Error", 

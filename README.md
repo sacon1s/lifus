@@ -43,7 +43,7 @@ pip install -r requirements.txt
 python run.py
 ```
 
-**Note:** Writing to USB requires root privileges. The app will prompt for sudo when needed. Future versions will use polkit/udisks2 to avoid running the entire GUI as root.
+**Note:** Lifus runs as a regular user. When you write to a USB device, pkexec/polkit will prompt for authentication. No need to run the entire GUI as root.
 
 ## Requirements
 

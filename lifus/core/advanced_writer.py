@@ -65,6 +65,7 @@ class AdvancedISOWriter:
 
     def __init__(self, max_retries: int = 3, verify_after_write: bool = True):
         self._cancel_flag = False
+        self._write_completed = False
         self._progress_callback: Optional[Callable[[WriteProgress], None]] = None
         self.privilege_manager = PrivilegeManager()
         self.max_retries = max_retries
@@ -94,6 +95,7 @@ class AdvancedISOWriter:
             return False
 
         self._retry_count = 0
+        self._write_completed = False
         file_size = os.path.getsize(iso_path)
         
         # Start crash recovery session
@@ -192,6 +194,7 @@ class AdvancedISOWriter:
                     ))
 
                     self.crash_recovery.complete_session(True)
+                    self._write_completed = True
                     return True
 
                 except Exception as e:
@@ -200,6 +203,7 @@ class AdvancedISOWriter:
                     
                     if self._retry_count > self.max_retries:
                         self.crash_recovery.complete_session(False)
+                        self._write_completed = True
                         self._report_progress(WriteProgress(
                             bytes_written=0,
                             total_bytes=0,
@@ -216,10 +220,12 @@ class AdvancedISOWriter:
                     time.sleep(2)
             
             self.crash_recovery.complete_session(False)
+            self._write_completed = True
             return False
             
         except Exception as e:
             self.crash_recovery.complete_session(False)
+            self._write_completed = True
             raise
     
     def _write_with_retry(self, iso_path: str, device_path: str) -> bool:
@@ -539,6 +545,31 @@ class AdvancedISOWriter:
         """Cancel the current write operation."""
         self._cancel_flag = True
         self.crash_recovery.cancel_session()
+        
+        # Kill any child processes
+        try:
+            import signal
+            import os
+            
+            # Get current process group
+            process_group = os.getpgid(os.getpid())
+            
+            # Send SIGTERM to process group
+            os.killpg(process_group, signal.SIGTERM)
+            
+            logger.info("Sent SIGTERM to process group")
+            
+            # Wait a bit then force kill if needed
+            import time
+            time.sleep(1)
+            
+            # Check if still running
+            if not self._write_completed:
+                os.killpg(process_group, signal.SIGKILL)
+                logger.info("Sent SIGKILL to process group")
+                
+        except Exception as e:
+            logger.error(f"Failed to cancel processes: {e}")
     
     def can_resume(self) -> bool:
         """Check if there's a write operation that can be resumed."""

@@ -18,6 +18,7 @@ from PySide6.QtCore import Qt, QThread, Signal, QObject, QMimeData
 from PySide6.QtGui import QAction, QDragEnterEvent, QDropEvent
 
 from lifus.core.device_manager import list_removable_devices, USBDevice, is_device_mounted, unmount_device
+from lifus.core.device_validator import DeviceValidator, DeviceRisk
 from lifus.core.iso_analyzer import analyze_iso, ISOInfo, BootMode
 from lifus.core.advanced_writer import AdvancedISOWriter, WriteProgress, WriteStatus, logger as writer_logger
 from lifus.core.theme import ThemeManager
@@ -426,6 +427,40 @@ class MainWindow(QMainWindow):
         device = self.devices[device_index]
         writer_logger.info(f"Selected device: {device.path} ({device.vendor} {device.model})")
         writer_logger.info(f"Selected ISO: {self.iso_path}")
+
+        # NEW: Validate device safety before write
+        validator = DeviceValidator()
+        is_safe, warnings = validator.is_safe_to_write(device.path)
+        
+        if not is_safe:
+            # Device is blocked
+            warning_text = "⚠️ CANNOT WRITE TO THIS DEVICE!\n\n"
+            warning_text += f"Device: {device.path}\n"
+            warning_text += f"Reasons:\n"
+            for warning in warnings:
+                warning_text += f"  • {warning}\n"
+            warning_text += "\nThis device may be your system disk or contain important data."
+            
+            QMessageBox.critical(self, "Device Blocked", warning_text)
+            return
+        
+        if warnings:
+            # Device has cautions
+            warning_text = "⚠️ CAUTION - Please verify:\n\n"
+            warning_text += f"Device: {device.path} ({device.model})\n"
+            warning_text += f"Size: {device.size_human}\n\n"
+            warning_text += "Warnings:\n"
+            for warning in warnings:
+                warning_text += f"  • {warning}\n"
+            warning_text += "\nAre you sure you want to continue?"
+            
+            reply = QMessageBox.warning(
+                self, "Device Warning", warning_text,
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+            )
+            
+            if reply != QMessageBox.Yes:
+                return
 
         # Check if device is writable
         if not os.access(device.path, os.W_OK):
